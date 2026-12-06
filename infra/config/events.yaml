@@ -1,0 +1,5 @@
+parameters:
+  InventoryTableName: "${CF_OUT_InventoryTableName}"
+  CustomersTableName: "${CF_OUT_CustomersTableName}"
+  OrdersTableName: "${CF_OUT_OrdersTableName}"
+  LogRetentionInDays: "${LOG_RETENTION_DAYS:-14}"

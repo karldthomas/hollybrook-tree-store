@@ -1,0 +1,46 @@
+# Independent SAM stack graph. Predecessor outputs are resolved through the
+# local deployment context rather than CloudFormation Export/ImportValue links.
+version: 1
+name: hollybrook-tree-farm
+stack_name_pattern: "{name}-{id}"
+
+stacks:
+  - id: data
+    template: stacks/data.yaml
+    config: config/data.yaml
+    depends_on: []
+  - id: auth
+    template: stacks/auth.yaml
+    config: config/auth.yaml
+    depends_on: []
+  - id: media
+    template: stacks/media.yaml
+    config: config/media.yaml
+    depends_on: []
+  - id: events
+    template: stacks/events.yaml
+    config: config/events.yaml
+    depends_on: [data]
+  - id: api
+    template: stacks/api.yaml
+    config: config/api.yaml
+    depends_on: [data, auth, media, events]
+  - id: frontend
+    template: stacks/frontend.yaml
+    config: config/frontend.yaml
+    depends_on: [api]
+
+steps:
+  - id: seed-products
+    handler: seed_products
+    after: [data]
+  - id: build-frontend
+    handler: build_frontend
+    before: [frontend]
+    after: [api]
+  - id: upload-product-images
+    handler: upload_product_images
+    after: [media]
+  - id: publish-frontend
+    handler: publish_frontend
+    after: [frontend]

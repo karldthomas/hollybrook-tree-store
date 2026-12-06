@@ -1,0 +1,336 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Hollybrook public catalog and authenticated customer/order API.
+
+Parameters:
+  CustomersTableName:
+    Type: String
+  InventoryTableName:
+    Type: String
+  OrdersTableName:
+    Type: String
+  UserPoolIssuer:
+    Type: String
+  UserPoolClientId:
+    Type: String
+  OrderEventsTopicArn:
+    Type: String
+  InventoryFinalizerQueueArn:
+    Type: String
+  InventoryFinalizerQueueUrl:
+    Type: String
+  InventoryFinalizerDlqArn:
+    Type: String
+  InventoryFinalizerDlqUrl:
+    Type: String
+  DemoResetEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  DemoResetAdminGroup:
+    Type: String
+    Default: DemoResetAdmins
+  LogRetentionInDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [14, 30, 90]
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Architectures:
+      - arm64
+    MemorySize: 512
+    Timeout: 15
+    Tracing: Active
+    Environment:
+      Variables:
+        CUSTOMERS_TABLE: !Ref CustomersTableName
+        INVENTORY_TABLE: !Ref InventoryTableName
+        ORDERS_TABLE: !Ref OrdersTableName
+        ORDER_EVENTS_TOPIC_ARN: !Ref OrderEventsTopicArn
+
+Resources:
+  StoreHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Name: hollybrook-api
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - content-type
+          - authorization
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - OPTIONS
+      Auth:
+        Authorizers:
+          CognitoAuthorizer:
+            JwtConfiguration:
+              issuer: !Ref UserPoolIssuer
+              audience:
+                - !Ref UserPoolClientId
+            IdentitySource: $request.header.Authorization
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","latency":"$context.responseLatency"}'
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/apigateway/hollybrook-api
+      RetentionInDays: !Ref LogRetentionInDays
+
+  InventoryApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/hollybrook-inventory-api
+      RetentionInDays: !Ref LogRetentionInDays
+
+  CustomerApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/hollybrook-customer-api
+      RetentionInDays: !Ref LogRetentionInDays
+
+  OrderApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/hollybrook-order-api
+      RetentionInDays: !Ref LogRetentionInDays
+
+  ResetApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/hollybrook-reset-api
+      RetentionInDays: !Ref LogRetentionInDays
+
+  InventoryApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hollybrook-inventory-api
+      CodeUri: ../../website/
+      Handler: backend/lambda/inventory.handler
+      Description: Public inventory catalog reads.
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /health
+            Method: GET
+        ListProducts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /products
+            Method: GET
+        GetProduct:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /products/{productId}
+            Method: GET
+      Policies:
+        - Statement:
+            - Sid: ReadInventory
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Scan
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:TransactWriteItems
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${InventoryTableName}
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - backend/lambda/inventory.ts
+        Minify: false
+        Sourcemap: true
+        Target: es2020
+        External:
+          - '@aws-sdk/*'
+
+  CustomerApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hollybrook-customer-api
+      CodeUri: ../../website/
+      Handler: backend/lambda/customer.handler
+      Description: Authenticated customer cart and profile state.
+      Events:
+        GetCart:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /me/cart
+            Method: GET
+            Auth:
+              Authorizer: CognitoAuthorizer
+        PutCart:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /me/cart
+            Method: PUT
+            Auth:
+              Authorizer: CognitoAuthorizer
+        GetProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /me/profile
+            Method: GET
+            Auth:
+              Authorizer: CognitoAuthorizer
+        PatchProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /me/profile
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Policies:
+        - Statement:
+            - Sid: ReadWriteCustomerState
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${CustomersTableName}
+            - Sid: ReadInventoryForCartValidation
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${InventoryTableName}
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - backend/lambda/customer.ts
+        Minify: false
+        Sourcemap: true
+        Target: es2020
+        External:
+          - '@aws-sdk/*'
+
+  OrderApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hollybrook-order-api
+      CodeUri: ../../website/
+      Handler: backend/lambda/order.handler
+      Description: Authenticated order placement and event publication.
+      Environment:
+        Variables:
+          INVENTORY_FUNCTION_NAME: !Ref InventoryApiFunction
+      Events:
+        PlaceOrder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /orders
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Policies:
+        - Statement:
+            - Sid: ReadAndReserveInventory
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${InventoryTableName}
+            - Sid: InvokeInventoryService
+              Effect: Allow
+              Action:
+                - lambda:InvokeFunction
+              Resource: !GetAtt InventoryApiFunction.Arn
+            - Sid: CreateAndReplayOrders
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:Query
+                - dynamodb:Scan
+                - dynamodb:UpdateItem
+              Resource:
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${OrdersTableName}
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${OrdersTableName}/index/IdempotencyIndex
+            - Sid: PublishOrderEvents
+              Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref OrderEventsTopicArn
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - backend/lambda/order.ts
+        Minify: false
+        Sourcemap: true
+        Target: es2020
+        External:
+          - '@aws-sdk/*'
+
+  ResetApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hollybrook-reset-api
+      CodeUri: ../../website/
+      Handler: backend/lambda/reset.handler
+      Description: Demo-only reset endpoint for authorized operators.
+      Environment:
+        Variables:
+          DEMO_RESET_ENABLED: !Ref DemoResetEnabled
+          DEMO_RESET_ADMIN_GROUP: !Ref DemoResetAdminGroup
+          INVENTORY_FINALIZER_QUEUE_URL: !Ref InventoryFinalizerQueueUrl
+          INVENTORY_FINALIZER_DLQ_URL: !Ref InventoryFinalizerDlqUrl
+      Events:
+        ResetData:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref StoreHttpApi
+            Path: /reset
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+      Policies:
+        - Statement:
+            - Sid: ResetDemoDataTables
+              Effect: Allow
+              Action:
+                - dynamodb:Scan
+                - dynamodb:BatchWriteItem
+              Resource:
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${CustomersTableName}
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${InventoryTableName}
+                - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${OrdersTableName}
+            - Sid: PurgeDemoEventQueues
+              Effect: Allow
+              Action:
+                - sqs:PurgeQueue
+              Resource:
+                - !Ref InventoryFinalizerQueueArn
+                - !Ref InventoryFinalizerDlqArn
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - backend/lambda/reset.ts
+        Minify: false
+        Sourcemap: true
+        Target: es2020
+        External:
+          - '@aws-sdk/*'
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${StoreHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}

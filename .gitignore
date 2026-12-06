@@ -1,0 +1,9 @@
+.aws-sam/
+.deployment/
+__pycache__/
+*.py[cod]
+/Technical Assessment Assignment 2.md
+/Technical Assessment Assignment 2.pdf
+.pnpm-store/
+node_modules
+node_modules

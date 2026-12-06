@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Hollybrook Cognito resources for operator-provisioned customer accounts.
+
+Resources:
+  CustomerUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: hollybrook-customers
+      UsernameAttributes:
+        - email
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes:
+        - email
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+          TemporaryPasswordValidityDays: 7
+  CustomerUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref CustomerUserPool
+      ClientName: hollybrook-web
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  DemoResetAdminsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: DemoResetAdmins
+      Description: Demo-only operators allowed to reset the storefront data
+      Precedence: 1
+      UserPoolId: !Ref CustomerUserPool
+
+Outputs:
+  UserPoolId:
+    Value: !Ref CustomerUserPool
+  UserPoolArn:
+    Value: !GetAtt CustomerUserPool.Arn
+  UserPoolClientId:
+    Value: !Ref CustomerUserPoolClient
+  UserPoolIssuer:
+    Value: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${CustomerUserPool}
+  DemoResetAdminGroup:
+    Value: DemoResetAdmins

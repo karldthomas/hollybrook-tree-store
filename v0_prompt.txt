@@ -1,0 +1,71 @@
+Build a polished, responsive Next.js/TypeScript storefront for a fictional local Christmas tree retailer.
+
+Use Tailwind CSS and shadcn/ui. The design should feel warm, seasonal, trustworthy, and simple—not overly decorative. Use evergreen, cream, warm white, and muted red accents.
+
+Important product-content requirement:
+The product images are not ready yet. Explicitly create visible placeholder areas for every product image. Do not use random external images or assume final assets exist. Each product card and product detail page should have a consistent image placeholder with a subtle tree icon, neutral gradient, and text such as “Tree image placeholder.” Structure the components so the placeholder can later be replaced with an S3/CloudFront image URL without changing the layout.
+
+Build these screens and flows:
+
+1. Home/catalog page
+- Header with retailer logo, “Browse Trees,” “My Cart,” “My Profile,” and authentication state.
+- Hero section with a clear “Browse Christmas Trees” CTA.
+- Product grid rendered from a typed mock `products` array.
+- Include 6–8 fictional placeholder products with:
+  - productId
+  - name
+  - description
+  - height
+  - price
+  - imageS3Key
+  - availableQuantity
+  - reservationState
+- Product cards should show the placeholder image, name, height, price, availability, and “View Details.”
+
+2. Product detail page
+- Large tree-image placeholder.
+- Product description, height, price, and availability.
+- Quantity selector.
+- “Add to Cart” button.
+- Clear unavailable/out-of-stock state.
+
+3. Authentication
+- Include a login screen or modal for pre-created Cognito test users.
+- Include username and password fields.
+- Do not include a sign-up button, registration flow, or social login.
+- Display a note that demo credentials are provided by the retailer.
+- Use a mock Cognito adapter with clear TODO comments for real Cognito integration.
+- Never hard-code credentials.
+- Treat the authenticated Cognito `sub` as the customer identity; the frontend must never ask the user to enter a customer ID.
+
+4. Shopping cart
+- The cart belongs to the authenticated customer.
+- Show line items, quantities, remove controls, and merchandise subtotal.
+- Do not include payment fields.
+- Do not calculate or display taxes or shipping costs; explicitly label these as out of scope.
+- Require login before persisting or submitting the cart.
+- Provide an empty-cart state.
+
+5. Checkout/order placement
+- Provide a concise order review screen.
+- Submit through a placeholder `placeOrder()` API function representing the Order Lambda.
+- Include loading, insufficient-inventory, validation-error, and success states.
+- On success, show the order ID and status `PLACED`.
+- Do not implement SNS, SQS, payment, or shipping logic in the frontend; those are backend concerns.
+- Show a clear confirmation that inventory is being finalized by the backend.
+
+6. Customer profile
+- Add a `/me/profile` screen.
+- Allow the authenticated customer to update display name, phone number, and contact preferences.
+- Use a placeholder `updateProfile()` API function.
+- Do not expose customer IDs or allow editing another customer’s profile.
+- Include save, validation, loading, and error states.
+
+Architecture expectations:
+- Use typed interfaces for Product, CartItem, CustomerProfile, and Order.
+- Keep API calls behind a small service layer so mock data can later be replaced with API Gateway/Lambda calls.
+- Use clear placeholder environment variables for the API base URL and Cognito configuration.
+- Do not access DynamoDB directly from the browser.
+- Use accessible labels, keyboard navigation, responsive layouts, and semantic HTML.
+- Include realistic empty, loading, unavailable, and error states.
+- Keep the implementation focused on the demo MVP and avoid admin, payment, shipping, tax, or public user-registration features.

@@ -1,0 +1,8 @@
+# The repository orchestrator owns stack order and context hydration.
+# This file documents the values normally passed to `deploy-all.sh`.
+version = 0.1
+
+[default]
+region = "us-east-1"
+artifact_mode = "resolve_s3"
+log_retention_days = 14
