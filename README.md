@@ -66,6 +66,21 @@ existing reservation without subtracting inventory a second time. SQS retries
 failed deliveries and moves repeatedly failing messages to the dead-letter
 queue.
 
+### DynamoDB
+
+Separate DynamoDB tables model the data ownership boundaries that would exist
+if these domains were implemented as independent microservices. The customer,
+inventory, and order services each own their table rather than sharing a single
+table. This simulates service-level data ownership and allows each service to
+control its own persistence boundary.
+
+| Table / index                | Partition key                       | Sort key     | How the keys are used                                                                                                                                                            |
+| ---------------------------- | ----------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hollybrook-customers`       | `customerId` — Cognito user's `sub` | `entityType` | Groups each customer's records. `PROFILE` and `CART` distinguish records, such as `(customer-123, PROFILE)` and `(customer-123, CART)`.                                          |
+| `hollybrook-inventory`       | `inventoryKey`                      | None         | Uniquely identifies each item using prefixes such as `PRODUCT#fraser-fir-6` and `RESERVATION#RSV-123`. Products and reservations share the table but use different key prefixes. |
+| `hollybrook-orders`          | `customerId`                        | `orderId`    | Groups orders by customer and uniquely identifies each order, such as `(customer-123, ORD-001)`. Both keys are used when updating an order.                                      |
+| `IdempotencyIndex` on orders | `idempotencyKey`                    | `customerId` | Provides a second lookup path. Before creating an order, the application checks this index to detect a repeated checkout request and prevent duplicate orders.                   |
+
 ## Design Considerations
 
 ### Assumptions and limitations
@@ -83,6 +98,10 @@ queue.
 - The `/reset` route is a demo-only maintenance feature protected by the
   `DemoResetAdmins` Cognito group. It is not an operational data-management
   workflow.
+- Taxes and shipping costs were deliberately left out of the POC
+- In a real implementation, we would use Route 53 for a domain name and AWS WAF for a firewall
+- The newer way of doing APIs with Lambda is [AWS Lambda Web Functions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html). This would allow developers comfortable with standard frameworks like Node/Express to deploy Lambda.
+- Currently there is no method for a returning customer to track orders or view previous orders.
 
 ### AWS tradeoffs
 
@@ -99,8 +118,9 @@ boundaries than a single application server would require. DynamoDB favors the
 simple key-based catalog, customer, order, and reservation access patterns but
 does not provide relational reporting. SNS/SQS separates order placement from
 reservation finalization and supports delivery retries and a dead-letter queue,
-but introduces eventual consistency and partial-failure cases. The independent
-SAM stacks and JSON deployment context avoid CloudFormation export/import
+but introduces eventual consistency and partial-failure cases.
+
+The independent SAM stacks and JSON deployment context avoid CloudFormation export/import
 coupling and support targeted deployments, at the cost of maintaining a small
 deployment orchestrator.
 
