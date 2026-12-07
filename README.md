@@ -130,7 +130,7 @@ deployment orchestrator.
 - pnpm 12+
 - Python 3.11+ with PyYAML
 - AWS SAM CLI
-- The `NoTurningBack` AWS profile configured for `us-east-1`
+- A valid AWS profile
 - AWS permissions for SAM/CloudFormation, Cognito, DynamoDB, Lambda, API
   Gateway, SNS, SQS, S3, CloudFront, IAM, and CloudWatch
 
